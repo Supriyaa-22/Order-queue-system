@@ -1,0 +1,315 @@
+1.Order.java (model)
+
+package model;
+
+import java.time.LocalDateTime;
+
+public class Order {
+
+ private static int counter = 1;
+
+ private final int orderId;
+
+ private final String customerName;
+
+ private final String item;
+
+ private final LocalDateTime timestamp;
+
+ public Order(String customerName, String item) {
+
+ this.orderId = counter++;
+
+ this.customerName = customerName;
+
+ this.item = item;
+
+ this.timestamp = LocalDateTime.now();
+
+ }
+
+ public int getOrderId() { return orderId; }
+
+ public String getCustomerName() { return customerName; }
+
+ public String getItem() { return item; }
+
+ public LocalDateTime getTimestamp() { return timestamp; }
+
+ @Override
+
+ public String toString() {
+
+ return "Order#" + orderId + " - " + customerName + " ordered " + item;
+
+ }
+
+}
+2.OrderQueue.java (controller)
+
+package controller;
+
+import model.Order;
+
+import java.util.LinkedList;
+
+import java.util.Queue;
+
+public class OrderQueue {
+
+ private final Queue<Order> queue = new LinkedList<>();
+
+ public synchronized void addOrder(Order order) {
+
+ queue.offer(order);
+
+ notify(); // notify processor thread
+
+ }
+
+ public synchronized Order getNextOrder() {
+
+ while (queue.isEmpty()) {
+
+ try { wait(); } catch (InterruptedException e) { e.printStackTrace(); }
+
+ }
+
+ return queue.poll();
+
+ }
+
+ public synchronized boolean isEmpty() {
+
+ return queue.isEmpty();
+
+ }
+
+}
+
+3.OrderProcessor.java (controller)
+
+package controller;
+
+import model.Order;
+
+import db.DBHandler;
+
+public class OrderProcessor extends Thread {
+
+ private final OrderQueue orderQueue;
+public OrderProcessor(OrderQueue orderQueue) {
+
+ this.orderQueue = orderQueue;
+
+ }
+
+ @Override
+
+ public void run() {
+
+ while (true) {
+
+ Order order = orderQueue.getNextOrder();
+
+ System.out.println("Processing: " + order);
+
+ try {
+
+ Thread.sleep(3000); // simulate processing
+
+ DBHandler.saveOrder(order);
+
+ } catch (InterruptedException e) {
+
+ e.printStackTrace();
+
+ }
+
+ }
+
+ }
+
+}
+
+4. DBHandler.java (db)
+
+package db;
+
+import model.Order;
+
+import java.sql.*;
+
+public class DBHandler {
+
+ private static final String URL = "jdbc:mysql://localhost:3306/orderdb";
+
+ private static final String USER = "root";
+
+ private static final String PASS = "password";
+
+ public static void saveOrder(Order order) {
+
+ try (Connection conn = DriverManager.getConnection(URL, USER, PASS)) {
+String sql = "INSERT INTO orders (order_id, customer_name, item, timestamp) 
+
+VALUES (?, ?, ?, ?)";
+
+ PreparedStatement stmt = conn.prepareStatement(sql);
+
+ stmt.setInt(1, order.getOrderId());
+
+ stmt.setString(2, order.getCustomerName());
+
+ stmt.setString(3, order.getItem());
+
+ stmt.setTimestamp(4, Timestamp.valueOf(order.getTimestamp()));
+
+ stmt.executeUpdate();
+
+ } catch (SQLException e) {
+
+ e.printStackTrace();
+
+ }
+
+ }
+
+}
+
+5.OrderGUI.java (view)
+
+package view;
+
+import controller.OrderQueue;
+
+import model.Order;
+
+import javax.swing.*;
+
+import java.awt.*;
+
+public class OrderGUI {
+
+ private final OrderQueue orderQueue;
+
+ public OrderGUI(OrderQueue orderQueue) {
+
+ this.orderQueue = orderQueue;
+frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+
+ JTextField nameField = new JTextField(15);
+
+ JTextField itemField = new JTextField(15);
+
+ JButton orderBtn = new JButton("Place Order");
+
+ JTextArea queueArea = new JTextArea();
+
+ queueArea.setEditable(false);
+
+ orderBtn.addActionListener(e -> {
+
+ String name = nameField.getText();
+
+ String item = itemField.getText();
+
+ if (!name.isEmpty() && !item.isEmpty()) {
+
+ Order order = new Order(name, item);
+
+ orderQueue.addOrder(order);
+
+ queueArea.append(order + "\n");
+
+ nameField.setText("");
+
+ itemField.setText("");
+
+ }
+
+ });
+
+ JPanel panel = new JPanel();
+
+ panel.add(new JLabel("Name:"));
+
+ panel.add(nameField);
+
+ panel.add(new JLabel("Item:"));
+
+ panel.add(itemField);
+
+ panel.add(orderBtn);
+
+ frame.add(panel, BorderLayout.NORTH);
+
+ frame.add(new JScrollPane(queueArea), BorderLayout.CENTER);
+
+ frame.setVisible(true);
+
+ }
+
+}
+
+
+ createUI();
+
+ }
+
+ private void createUI() {
+
+ JFrame frame = new JFrame("Order Queue System");
+
+ frame.setSize(400, 300);
+6.Main.java (main)
+
+import controller.OrderQueue;
+
+import controller.OrderProcessor;
+
+import view.OrderGUI;
+
+public class Main {
+
+ public static void main(String[] args) {
+
+ OrderQueue queue = new OrderQueue();
+
+ OrderProcessor processor = new OrderProcessor(queue);
+
+ processor.start(); // start background thread
+
+ new OrderGUI(queue); // launch GUI
+
+ }
+
+}
+
+module-info.java
+
+module OrderQueueSystem {
+
+ requires java.desktop;
+
+ requires java.sql;
+
+}
+
+MySQL Table Setup
+
+CREATE DATABASE orderdb;
+
+USE orderdb;
+
+CREATE TABLE orders (
+
+ order_id INT PRIMARY KEY,
+
+ customer_name VARCHAR(100),
+
+ item VARCHAR(100),
+
+ timestamp DATETIME
+
+);
